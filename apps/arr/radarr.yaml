@@ -16,6 +16,8 @@ spec:
     metadata:
       labels:
         app: radarr
+      annotations:
+        kubectl.kubernetes.io/restartedAt: "2026-11-23T00:35:00Z"
     spec:
       affinity:
         nodeAffinity:

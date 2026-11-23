@@ -17,7 +17,7 @@ spec:
       labels:
         app: qbittorrent
       annotations:
-        kubectl.kubernetes.io/restartedAt: "2026-11-05T19:15:00Z"
+        kubectl.kubernetes.io/restartedAt: "2026-11-23T00:35:00Z"
     spec:
       affinity:
         nodeAffinity:

@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        rollout: "v15-unas-mountport-53231"
+        rollout: "v16-reschedule-away-from-pluto"
       labels:
         app: matrix-rtc
         component: rtc
@@ -32,9 +32,17 @@ spec:
           operator: "Exists"
           effect: "NoExecute"
           tolerationSeconds: 15
-      # Prefer pluto when healthy, but freely reschedule to styx or hydra if pluto fails
+      # Pin to styx and hydra; strictly exclude pluto so RTC stays online across pluto reboots
       affinity:
         nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - styx
+                      - hydra
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:
@@ -42,15 +50,8 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - pluto
-            - weight: 80
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
                       - styx
-            - weight: 50
+            - weight: 80
               preference:
                 matchExpressions:
                   - key: kubernetes.io/hostname

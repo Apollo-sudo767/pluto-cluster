@@ -19,7 +19,7 @@ spec:
         app: jellyfin
         app.kubernetes.io/part-of: jellyfin
       annotations:
-        kubectl.kubernetes.io/restartedAt: "2026-11-30T19:40:00Z"
+        kubectl.kubernetes.io/restartedAt: "2026-12-06T16:38:00Z"
     spec:
       affinity:
         nodeAffinity:

@@ -13,6 +13,17 @@ spec:
       labels:
         app: local-path-provisioner
     spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
       serviceAccountName: local-path-provisioner-service-account
       tolerations:
         - key: "CriticalAddonsOnly"

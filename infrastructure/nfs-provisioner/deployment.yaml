@@ -17,6 +17,17 @@ spec:
       labels:
         app: nfs-client-provisioner
     spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
       serviceAccountName: nfs-client-provisioner
       containers:
         - name: nfs-client-provisioner

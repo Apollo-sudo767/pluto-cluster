@@ -22,6 +22,17 @@ spec:
         app: element-web
         component: client
     spec:
+      # Pin to hydra and styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
       tolerations:
         - key: "node.kubernetes.io/not-ready"
           operator: "Exists"

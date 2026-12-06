@@ -87,6 +87,17 @@ spec:
       labels:
         app: jellyfin-lb
     spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
       containers:
         - name: haproxy
           image: haproxy:2.9-alpine

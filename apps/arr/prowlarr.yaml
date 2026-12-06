@@ -17,8 +17,17 @@ spec:
       labels:
         app: prowlarr
     spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
       affinity:
         nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:

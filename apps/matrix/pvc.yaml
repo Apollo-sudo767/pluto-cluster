@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: matrix-data
+  name: matrix-data-v2
   namespace: productivity
   labels:
     app: matrix
@@ -9,7 +9,7 @@ spec:
   accessModes:
     - ReadWriteMany
   storageClassName: ""
-  volumeName: matrix-nas-pv
+  volumeName: matrix-nas-pv-v2
   resources:
     requests:
       storage: 100Gi

@@ -20,7 +20,7 @@ spec:
   template:
     metadata:
       annotations:
-        rollout: "v17-unas-mountport-45367"
+        rollout: "v18-unas-newmatrix"
       labels:
         app: matrix-rtc
         component: rtc
@@ -191,7 +191,7 @@ spec:
           emptyDir: {}
         - name: matrix-data
           persistentVolumeClaim:
-            claimName: matrix-data
+            claimName: matrix-data-v2
         - name: config
           configMap:
             name: matrix-config

@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: matrix-nas-pv
+  name: matrix-nas-pv-v2
   labels:
     app: matrix
 spec:
@@ -15,13 +15,14 @@ spec:
     - nfsvers=3
     - nolock
     - proto=tcp
+    - port=2049
     - mountproto=tcp
     - mountport=45367
   nfs:
     # Ubiquiti UniFi UNAS Pro 4 discovered on the home network (192.168.11.0/24)
     server: "192.168.11.76"
-    # UniFi Drive NFS export path for MatrixActual
-    path: "/volume/e0020ac1-393d-4b38-97b0-f009b5dfb5f1/.srv/.unifi-drive/MatrixActual/.data"
+    # UniFi Drive NFS export path for NewMatrix on Storage Pool 3
+    path: "/volume/39e5493f-d7db-4c23-953a-e93aca6df38d/.srv/.unifi-drive/NewMatrix/.data"
   claimRef:
     namespace: productivity
-    name: matrix-data
+    name: matrix-data-v2

@@ -20,7 +20,7 @@ spec:
   template:
     metadata:
       annotations:
-        rollout: "v18-unas-newmatrix"
+        rollout: "v19-lk-jwt-0.10.1"
       labels:
         app: matrix-rtc
         component: rtc
@@ -136,8 +136,9 @@ spec:
               readOnly: true
 
         # 2. Element Call / MatrixRTC JWT Authentication Broker
+        # Pinned to 0.10.1 (last release supporting standalone /sfu/get mode; 0.11.0+ requires Synapse appservice mode)
         - name: lk-jwt-service
-          image: ghcr.io/element-hq/lk-jwt-service:latest
+          image: ghcr.io/element-hq/lk-jwt-service:0.10.1
           env:
             - name: LIVEKIT_JWT_BIND
               value: ":8081"

@@ -2,7 +2,7 @@
 
 High-Availability Kubernetes (K3s) GitOps & Workload Repository for the Pluto cluster.
 
-📖 **Documentation**: **[Solar Fleet Documentation](https://apollo-sudo767.github.io/solar-docs/fleet/pluto-cluster)** • **[Setup Guide](docs/SETUP_GUIDE.md)** • **[Secrets Guide](docs/SECRETS_GUIDE.md)** • **[Kubectl Guide](docs/KUBECTL_GUIDE.md)** • **[Venus ➔ Pluto Transfer Guide](TRANSFER.md)**
+📖 **Documentation**: **[Solar Fleet Documentation](https://apollo-sudo767.github.io/solar-docs/fleet/pluto-cluster)** • **[Setup Guide](docs/SETUP_GUIDE.md)** • **[Secrets Guide](docs/SECRETS_GUIDE.md)** • **[Kubectl Guide](docs/KUBECTL_GUIDE.md)** • **[Kobo E-Reader Guide](docs/KOBO_EREADER_GUIDE.md)** • **[Venus ➔ Pluto Transfer Guide](TRANSFER.md)**
 
 ---
 
@@ -50,7 +50,8 @@ pluto-cluster/
     ├── minecraft/             # Paper / Modpack Minecraft server (Active, playit-agent)
     ├── factorio/              # Factorio multiplayer server (Active)
     ├── vintagestory/          # Vintage Story dedicated server (Active)
-    ├── jellyfin/              # Jellyfin media server (Disabled until Sol NAS)
+    ├── jellyfin/              # Jellyfin media server (Active • UNAS Pro 4 MediaStorage)
+    ├── books/                 # Kavita (Kobo Sync), Shelfmark & Kapowarr (Active • MediaStorage)
     └── arr/                   # Servarr media automation (Active • UNAS Pro 4 MediaStorage)
 ```
 

@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kapowarr
+  namespace: media
+  labels:
+    app: kapowarr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kapowarr
+  template:
+    metadata:
+      labels:
+        app: kapowarr
+    spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+            - weight: 80
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - styx
+      tolerations:
+        - key: "node.kubernetes.io/not-ready"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+        - key: "node.kubernetes.io/unreachable"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+      initContainers:
+        - name: init-media-dirs
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
+              chmod 775 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
+              chown 1000:100 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp 2>/dev/null || \
+                chmod 777 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
+          volumeMounts:
+            - name: media
+              mountPath: /media
+      containers:
+        - name: kapowarr
+          image: mrcas/kapowarr:latest
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "100"
+            - name: TZ
+              value: "UTC"
+          ports:
+            - name: http
+              containerPort: 5656
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          volumeMounts:
+            - name: config
+              mountPath: /app/db
+            - name: media
+              mountPath: /media
+            - name: media
+              mountPath: /comics
+              subPath: comics
+            - name: media
+              mountPath: /downloads
+              subPath: downloads
+            - name: media
+              mountPath: /app/temp_downloads
+              subPath: downloads/kapowarr-temp
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: kapowarr-config
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-storage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kapowarr
+  namespace: media
+  labels:
+    app: kapowarr
+spec:
+  type: ClusterIP
+  selector:
+    app: kapowarr
+  ports:
+    - name: http
+      port: 5656
+      targetPort: 5656

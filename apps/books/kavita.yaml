@@ -1,0 +1,192 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kavita-nginx-config
+  namespace: media
+  labels:
+    app: kavita
+data:
+  nginx.conf: |
+    map $http_x_forwarded_proto $forwarded_proto {
+        default $http_x_forwarded_proto;
+        ""      $scheme;
+    }
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ""      close;
+    }
+
+    server {
+        listen 80;
+        server_name _;
+
+        client_max_body_size 0;
+        large_client_header_buffers 4 32k;
+
+        location / {
+            proxy_pass http://127.0.0.1:5000;
+            proxy_http_version 1.1;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Proto $forwarded_proto;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            # WebSocket support for Kavita SignalR real-time UI updates
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+
+            # Generous buffers & timeouts for Kobo Sync and on-the-fly kepubify/comic conversion
+            proxy_buffer_size 128k;
+            proxy_buffers 4 256k;
+            proxy_busy_buffers_size 256k;
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kavita
+  namespace: media
+  labels:
+    app: kavita
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kavita
+  template:
+    metadata:
+      labels:
+        app: kavita
+    spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+            - weight: 80
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - styx
+      tolerations:
+        - key: "node.kubernetes.io/not-ready"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+        - key: "node.kubernetes.io/unreachable"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+      initContainers:
+        - name: init-media-dirs
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
+              chmod 775 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
+              chown 1000:100 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp 2>/dev/null || \
+                chmod 777 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
+          volumeMounts:
+            - name: media
+              mountPath: /media
+      containers:
+        # 1. Kavita digital library & native Kobo Sync server (official glibc image bundles kepubify)
+        - name: kavita
+          image: jvmilazz0/kavita:latest
+          env:
+            - name: TZ
+              value: "UTC"
+          ports:
+            - name: kavita
+              containerPort: 5000
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "256Mi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+          volumeMounts:
+            - name: config
+              mountPath: /kavita/config
+            - name: media
+              mountPath: /media
+            - name: media
+              mountPath: /books
+              subPath: books
+            - name: media
+              mountPath: /comics
+              subPath: comics
+
+        # 2. Local Nginx reverse proxy sidecar (proxies over 127.0.0.1 so Kavita trusts X-Forwarded-* from cloudflared)
+        - name: nginx-proxy
+          image: nginx:alpine
+          ports:
+            - name: http
+              containerPort: 80
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: nginx.conf
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: kavita-config
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-storage
+        - name: nginx-config
+          configMap:
+            name: kavita-nginx-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kavita
+  namespace: media
+  labels:
+    app: kavita
+spec:
+  type: ClusterIP
+  selector:
+    app: kavita
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+    - name: direct
+      port: 5000
+      targetPort: 5000

@@ -12,4 +12,5 @@ resources:
   - matrix
   - homepage
   - arr
+  - books
   - jellyfin

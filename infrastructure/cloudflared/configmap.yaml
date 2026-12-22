@@ -46,4 +46,16 @@ data:
         service: http://qbittorrent.media.svc.cluster.local:8080
       - hostname: qbittorrent.apollan.cc
         service: http://qbittorrent.media.svc.cluster.local:8080
+      - hostname: books.apollan.cc
+        service: http://kavita.media.svc.cluster.local:80
+      - hostname: kavita.apollan.cc
+        service: http://kavita.media.svc.cluster.local:80
+      - hostname: book-requests.apollan.cc
+        service: http://shelfmark.media.svc.cluster.local:8084
+      - hostname: shelfmark.apollan.cc
+        service: http://shelfmark.media.svc.cluster.local:8084
+      - hostname: comics.apollan.cc
+        service: http://kapowarr.media.svc.cluster.local:5656
+      - hostname: kapowarr.apollan.cc
+        service: http://kapowarr.media.svc.cluster.local:5656
       - service: http_status:404

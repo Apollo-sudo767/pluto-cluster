@@ -16,6 +16,8 @@ spec:
     metadata:
       labels:
         app: homepage
+      annotations:
+        kubectl.kubernetes.io/restartedAt: "2026-12-22T05:15:00Z"
     spec:
       nodeSelector:
         kubernetes.io/hostname: hydra

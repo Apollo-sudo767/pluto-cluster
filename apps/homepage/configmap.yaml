@@ -101,6 +101,21 @@ data:
             href: "https://requests.apollan.cc"
             description: "Media Request & Discovery Portal"
             ping: "http://jellyseerr.media.svc.cluster.local:5055"
+        - Kavita (Books & Comics):
+            icon: kavita.png
+            href: "https://books.apollan.cc"
+            description: "E-Book & Comic Library • Kobo Sync"
+            ping: "http://kavita.media.svc.cluster.local:80"
+        - Shelfmark (Book Requests):
+            icon: mdi-book-search
+            href: "https://book-requests.apollan.cc"
+            description: "On-Demand Book Request & Download Hub"
+            ping: "http://shelfmark.media.svc.cluster.local:8084"
+        - Kapowarr (Comic Requests):
+            icon: mdi-book-multiple
+            href: "https://comics.apollan.cc"
+            description: "Comic Volume Tracker & Downloader"
+            ping: "http://kapowarr.media.svc.cluster.local:5656"
 
     - Fleet Nodes & Infrastructure:
         - Hydra (Master & NFS):

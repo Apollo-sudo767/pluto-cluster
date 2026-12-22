@@ -46,7 +46,7 @@ This guide covers the complete e-book and comic backend running in the `media` n
 | :--- | :--- | :--- | :--- | :--- |
 | **Kavita** | Book & comic library + native Kobo Sync (auto-converts EPUB ➔ KEPUB & CBZ for Kobo) | `https://books.apollan.cc` (`kavita.apollan.cc`) | `http://kavita.media.svc.cluster.local:80` | `/books`, `/comics`, `/media`, `/kavita/config` (10Gi) |
 | **Shelfmark** | On-demand book request & download hub (direct sources + Prowlarr/qBittorrent) | `https://book-requests.apollan.cc` (`shelfmark.apollan.cc`) | `http://shelfmark.media.svc.cluster.local:8084` | `/books`, `/downloads`, `/media`, `/config` (5Gi) |
-| **Kapowarr** | Comic volume tracker & downloader (GetComics DDL + qBittorrent) | `https://comics.apollan.cc` (`kapowarr.apollan.cc`) | `http://kapowarr.media.svc.cluster.local:5656` | `/comics`, `/downloads`, `/app/temp_downloads`, `/app/db` (5Gi) |
+| **Kapowarr** | Comic volume tracker & downloader (GetComics DDL + qBittorrent) | `https://comics.apollan.cc` (`kapowarr.apollan.cc`) | `http://kapowarr.media.svc.cluster.local:5656` | `/comics`, `/downloads`, `/app/temp_downloads` (local `emptyDir`), `/app/db` (5Gi) |
 
 > [!NOTE]
 > All three deployments run in `namespace: media`, mount the existing `media-storage` `ReadWriteMany` PVC, keep their SQLite config databases on `local-path`, and are pinned to `hydra`/`styx` (never `pluto`).

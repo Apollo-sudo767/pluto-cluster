@@ -59,10 +59,10 @@ spec:
             - sh
             - -c
             - |
-              mkdir -p /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
-              chmod 775 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
-              chown 1000:100 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp 2>/dev/null || \
-                chmod 777 /media/comics /media/downloads/comics /media/downloads/kapowarr-temp
+              mkdir -p /media/comics /media/downloads/comics
+              chmod 775 /media/comics /media/downloads/comics
+              chown 1000:100 /media/comics /media/downloads/comics 2>/dev/null || \
+                chmod 777 /media/comics /media/downloads/comics
           volumeMounts:
             - name: media
               mountPath: /media
@@ -97,9 +97,8 @@ spec:
             - name: media
               mountPath: /downloads
               subPath: downloads
-            - name: media
+            - name: temp-downloads
               mountPath: /app/temp_downloads
-              subPath: downloads/kapowarr-temp
       volumes:
         - name: config
           persistentVolumeClaim:
@@ -107,6 +106,8 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: media-storage
+        - name: temp-downloads
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

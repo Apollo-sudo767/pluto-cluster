@@ -108,10 +108,10 @@ spec:
             - sh
             - -c
             - |
-              mkdir -p /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
-              chmod 775 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
-              chown 1000:100 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp 2>/dev/null || \
-                chmod 777 /media/books /media/comics /media/downloads/books /media/downloads/comics /media/downloads/kapowarr-temp
+              mkdir -p /media/books /media/comics /media/downloads/books /media/downloads/comics
+              chmod 775 /media/books /media/comics /media/downloads/books /media/downloads/comics
+              chown 1000:100 /media/books /media/comics /media/downloads/books /media/downloads/comics 2>/dev/null || \
+                chmod 777 /media/books /media/comics /media/downloads/books /media/downloads/comics
           volumeMounts:
             - name: media
               mountPath: /media

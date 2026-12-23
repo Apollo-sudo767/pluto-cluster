@@ -47,6 +47,7 @@ This guide covers the complete e-book and comic backend running in the `media` n
 | **Kavita** | Book & comic library + native Kobo Sync (auto-converts EPUB ➔ KEPUB & CBZ for Kobo) | `https://books.apollan.cc` (`kavita.apollan.cc`) | `http://kavita.media.svc.cluster.local:80` | `/books`, `/comics`, `/media`, `/kavita/config` (10Gi) |
 | **Shelfmark** | On-demand book request & download hub (direct sources + Prowlarr/qBittorrent) | `https://book-requests.apollan.cc` (`shelfmark.apollan.cc`) | `http://shelfmark.media.svc.cluster.local:8084` | `/books`, `/downloads`, `/media`, `/config` (5Gi) |
 | **Kapowarr** | Comic volume tracker & downloader (GetComics DDL + qBittorrent) | `https://comics.apollan.cc` (`kapowarr.apollan.cc`) | `http://kapowarr.media.svc.cluster.local:5656` | `/comics`, `/downloads`, `/app/temp_downloads` (local `emptyDir`), `/app/db` (5Gi) |
+| **slskd (Soulseek + VPN)** | Peer-to-peer book source for Shelfmark via Gluetun Surfshark VPN | Internal only (SSH port-forward `:5030`) | `http://slskd.media.svc.cluster.local:5030` | `/downloads/slskd`, `/books` (read-only share), `/app` (5Gi) |
 
 > [!NOTE]
 > All three deployments run in `namespace: media`, mount the existing `media-storage` `ReadWriteMany` PVC, keep their SQLite config databases on `local-path`, and are pinned to `hydra`/`styx` (never `pluto`).
@@ -155,3 +156,25 @@ No jailbreak or custom firmware is required — this uses the Kobo Clara's built
 4. **Download Sources**:
    - **GetComics (Direct Downloads)**: Works out of the box — search any comic volume, click **Add Volume**, and hit **Search Monitored** / **Manual Search**.
    - **Optional — qBittorrent**: Under **Settings ➔ Download Clients**, add qBittorrent at `http://qbittorrent.media.svc.cluster.local:8080` with category `comics` (both pods share `/downloads` cleanly).
+
+---
+
+## 7. Configure slskd (Soulseek + VPN) for Shelfmark
+
+`slskd` runs behind its own Gluetun Surfshark WireGuard VPN sidecar (routed via Switzerland, separate from qBittorrent's Netherlands tunnel) and stays internal-only (not exposed publicly).
+
+1. **Open `slskd` locally via SSH port-forward (`http://localhost:5030`)**:
+   ```bash
+   ssh -t -L 5030:127.0.0.1:5030 apollo@100.111.24.38 "sudo kubectl port-forward -n media svc/slskd 5030:5030"
+   ```
+   - Default first-run login: `slskd` / `slskd`.
+2. **Configure Soulseek credentials & API key** in `slskd` (**Options ➔ YAML**):
+   - Set a Soulseek `username` & `password` (Soulseek creates accounts automatically on first login — just pick a unique username and password!).
+   - Under `web.authentication`, change the web UI password and add an `api_keys` entry (any 16+ char secret string), then save & restart `slskd`.
+3. **Connect `slskd` in Shelfmark (`https://book-requests.apollan.cc`)**:
+   - Go to **Settings ➔ Soulseek (slskd)**:
+     - Toggle **Enable Soulseek source** **ON**
+     - **slskd URL**: `http://slskd.media.svc.cluster.local:5030`
+     - **API Key**: paste your `slskd` API key
+     - **Downloads Path**: `/downloads/slskd`
+     - Click **Test Connection** ➔ **Save**.

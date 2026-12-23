@@ -1,0 +1,175 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slskd
+  namespace: media
+  labels:
+    app: slskd
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: slskd
+  template:
+    metadata:
+      labels:
+        app: slskd
+    spec:
+      # Pin to hydra or styx (keeping pluto dedicated to game servers)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+                      - styx
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - hydra
+            - weight: 80
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - styx
+      tolerations:
+        - key: "node.kubernetes.io/not-ready"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+        - key: "node.kubernetes.io/unreachable"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 15
+      initContainers:
+        - name: init-dirs
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /app /media/downloads/slskd /media/downloads/slskd-incomplete
+              chown -R 1000:100 /app && chmod 775 /app
+              chmod 775 /media/downloads/slskd /media/downloads/slskd-incomplete
+              chown 1000:100 /media/downloads/slskd /media/downloads/slskd-incomplete 2>/dev/null || \
+                chmod 777 /media/downloads/slskd /media/downloads/slskd-incomplete
+          volumeMounts:
+            - name: config
+              mountPath: /app
+            - name: media
+              mountPath: /media
+      containers:
+        # 1. Gluetun Surfshark WireGuard VPN Gateway (different country from qbittorrent)
+        - name: gluetun
+          image: qmcgaw/gluetun:latest
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+          env:
+            - name: VPN_SERVICE_PROVIDER
+              value: "surfshark"
+            - name: VPN_TYPE
+              value: "wireguard"
+            - name: WIREGUARD_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: surfshark-vpn-secret
+                  key: WIREGUARD_PRIVATE_KEY
+            - name: WIREGUARD_ADDRESSES
+              valueFrom:
+                secretKeyRef:
+                  name: surfshark-vpn-secret
+                  key: WIREGUARD_ADDRESSES
+            - name: SERVER_COUNTRIES
+              value: "Switzerland"
+            - name: FIREWALL_INPUT_PORTS
+              value: "5030,50300"
+            - name: FIREWALL_OUTBOUND_SUBNETS
+              value: "10.42.0.0/16,10.43.0.0/16,192.168.0.0/16,10.0.0.0/8"
+            - name: DOT
+              value: "off"
+            - name: DNS_PLAINTEXT_ADDRESS
+              value: "1.1.1.1"
+          ports:
+            - name: http
+              containerPort: 5030
+            - name: soulseek
+              containerPort: 50300
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+        # 2. slskd Soulseek Daemon (routes 100% of P2P traffic through Gluetun VPN)
+        - name: slskd
+          image: slskd/slskd:latest
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 100
+          env:
+            - name: TZ
+              value: "UTC"
+            - name: SLSKD_REMOTE_CONFIGURATION
+              value: "true"
+            - name: SLSKD_DOWNLOADS_DIR
+              value: "/downloads/slskd"
+            - name: SLSKD_INCOMPLETE_DIR
+              value: "/downloads/slskd-incomplete"
+            - name: SLSKD_SHARED_DIR
+              value: "/books"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          volumeMounts:
+            - name: config
+              mountPath: /app
+            - name: media
+              mountPath: /downloads
+              subPath: downloads
+            - name: media
+              mountPath: /books
+              subPath: books
+              readOnly: true
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: slskd-config
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-storage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: slskd
+  namespace: media
+  labels:
+    app: slskd
+spec:
+  type: ClusterIP
+  selector:
+    app: slskd
+  ports:
+    - name: http
+      port: 5030
+      targetPort: 5030

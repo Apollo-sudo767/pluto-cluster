@@ -170,7 +170,7 @@ No jailbreak or custom firmware is required — this uses the Kobo Clara's built
    - Default first-run login: `slskd` / `slskd`.
 2. **Configure Soulseek credentials & API key** in `slskd` (**Options ➔ YAML**):
    - Set a Soulseek `username` & `password` (Soulseek creates accounts automatically on first login — just pick a unique username and password!).
-   - Under `web.authentication`, change the web UI password and add an `api_keys` entry (any 16+ char secret string), then save & restart `slskd`.
+   - Under `web.authentication`, change the web UI password and add an `api_keys` entry with `role: "administrator"` (any 16+ char secret string), then save & restart `slskd`.
 3. **Connect `slskd` in Shelfmark (`https://book-requests.apollan.cc`)**:
    - Go to **Settings ➔ Soulseek (slskd)**:
      - Toggle **Enable Soulseek source** **ON**

@@ -8,10 +8,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 1
-      maxSurge: 1
+    type: Recreate
   selector:
     matchLabels:
       app: qbittorrent
@@ -41,10 +38,11 @@ spec:
           operator: "Exists"
           effect: "NoExecute"
           tolerationSeconds: 15
-      containers:
-        # 1. Gluetun Surfshark WireGuard VPN Gateway
+      initContainers:
+        # 1. Gluetun Surfshark WireGuard VPN Gateway (native sidecar — qbittorrent cannot start until VPN & killswitch pass healthcheck)
         - name: gluetun
           image: qmcgaw/gluetun:latest
+          restartPolicy: Always
           securityContext:
             capabilities:
               add:
@@ -66,6 +64,8 @@ spec:
                   key: WIREGUARD_ADDRESSES
             - name: SERVER_COUNTRIES
               value: "Netherlands"
+            - name: FIREWALL
+              value: "on"
             - name: FIREWALL_INPUT_PORTS
               value: "8080,6881"
             - name: FIREWALL_OUTBOUND_SUBNETS
@@ -83,6 +83,23 @@ spec:
             - name: bittorrent-udp
               containerPort: 6881
               protocol: UDP
+          startupProbe:
+            exec:
+              command:
+                - /gluetun-entrypoint
+                - healthcheck
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            exec:
+              command:
+                - /gluetun-entrypoint
+                - healthcheck
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
           resources:
             requests:
               cpu: "100m"
@@ -90,8 +107,8 @@ spec:
             limits:
               cpu: "1"
               memory: "512Mi"
-
-        # 2. qBittorrent (Routes 100% of torrent traffic through Gluetun WireGuard)
+      containers:
+        # 2. qBittorrent (starts only after Gluetun VPN + iptables killswitch is healthy)
         - name: qbittorrent
           image: lscr.io/linuxserver/qbittorrent:latest
           env:

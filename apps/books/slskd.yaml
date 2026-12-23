@@ -69,10 +69,11 @@ spec:
               mountPath: /app
             - name: media
               mountPath: /media
-      containers:
-        # 1. Gluetun Surfshark WireGuard VPN Gateway (different country from qbittorrent)
+
+        # 1. Gluetun Surfshark WireGuard VPN Gateway (native sidecar — slskd cannot start until VPN & killswitch pass healthcheck)
         - name: gluetun
           image: qmcgaw/gluetun:latest
+          restartPolicy: Always
           securityContext:
             capabilities:
               add:
@@ -94,6 +95,8 @@ spec:
                   key: WIREGUARD_ADDRESSES
             - name: SERVER_COUNTRIES
               value: "Switzerland"
+            - name: FIREWALL
+              value: "on"
             - name: FIREWALL_INPUT_PORTS
               value: "5030,50300"
             - name: FIREWALL_OUTBOUND_SUBNETS
@@ -108,6 +111,23 @@ spec:
             - name: soulseek
               containerPort: 50300
               protocol: TCP
+          startupProbe:
+            exec:
+              command:
+                - /gluetun-entrypoint
+                - healthcheck
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            exec:
+              command:
+                - /gluetun-entrypoint
+                - healthcheck
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
           resources:
             requests:
               cpu: "50m"
@@ -115,8 +135,8 @@ spec:
             limits:
               cpu: "500m"
               memory: "256Mi"
-
-        # 2. slskd Soulseek Daemon (routes 100% of P2P traffic through Gluetun VPN)
+      containers:
+        # 2. slskd Soulseek Daemon (starts only after Gluetun VPN + iptables killswitch is healthy)
         - name: slskd
           image: slskd/slskd:latest
           securityContext:

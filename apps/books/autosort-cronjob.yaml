@@ -1,0 +1,812 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kavita-autosort-script
+  namespace: media
+  labels:
+    app: kavita-autosort
+data:
+  autosort.py: |
+    #!/usr/bin/env python3
+    """
+    kavita-autosort: Automatically organizes Kavita books/comics into clean
+    Promoted Collections (both Genres and Multi-Book Series) via Kavita's REST API,
+    so Kobo Sync pushes tidy collections straight to every paired Kobo e-reader.
+    """
+
+    import glob
+    import json
+    import os
+    import re
+    import shutil
+    import sqlite3
+    import tempfile
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from collections import defaultdict
+
+    KAVITA_URL = os.environ.get("KAVITA_URL", "http://kavita.media.svc.cluster.local").rstrip("/")
+    KAVITA_DB = os.environ.get("KAVITA_DB", "/kavita-config/kavita.db")
+    KAVITA_API_KEY = os.environ.get("KAVITA_API_KEY", "").strip()
+    BOOKS_DIR = os.environ.get("BOOKS_DIR", "/books")
+    CACHE_PATH = os.environ.get("CACHE_PATH", "/media/.kavita-autosort-cache.json")
+    DRY_RUN = os.environ.get("DRY_RUN", "false").lower() in ("1", "true", "yes")
+    OWNER_USER_ID = int(os.environ.get("KAVITA_USER_ID", "1"))
+    MARKER = "[kavita-autosort]"
+    USER_AGENT = "KavitaAutoSort/1.0 (https://books.apollan.cc)"
+
+    # Canonical series detection rules: (canonical_name, list_of_regex_patterns)
+    # Used when EPUB OPF metadata is missing or inconsistent across books in a series.
+    CANONICAL_SERIES = [
+        ("Dune", [
+            r"\bdune\b",
+            r"\bdune messiah\b",
+            r"\bchildren of dune\b",
+            r"\bgod emperor of dune\b",
+            r"\bheretics of dune\b",
+            r"\bchapterhouse[:\s]+dune\b",
+        ]),
+        ("Remembrance of Earth's Past", [
+            r"\bthree[- ]body problem\b",
+            r"\bthe dark forest\b",
+            r"\bdeath'?s end\b",
+            r"\bremembrance of earth'?s past\b",
+        ]),
+        ("The Lord of the Rings", [
+            r"\blord of the rings\b",
+            r"\bfellowship of the ring\b",
+            r"\bthe two towers\b",
+            r"\breturn of the king\b",
+            r"\bthe hobbit\b",
+            r"\bthe silmarillion\b",
+            r"\bmiddle[- ]?earth\b",
+        ]),
+        ("A Song of Ice and Fire", [
+            r"\ba song of ice and fire\b",
+            r"\ba game of thrones\b",
+            r"\ba clash of kings\b",
+            r"\ba storm of swords\b",
+            r"\ba feast for crows\b",
+            r"\ba dance with dragons\b",
+            r"\bthe winds of winter\b",
+        ]),
+        ("The Border Trilogy", [
+            r"\bborder trilogy\b",
+            r"\ball the pretty horses\b",
+            r"\bthe crossing\b",
+            r"\bcities of the plain\b",
+        ]),
+        ("Leviathan", [
+            r"\bleviathan\b",
+            r"\bleviatan\b",
+            r"\bbehemoth\b",
+            r"\bgoliath\b",
+        ]),
+        ("The Southern Reach", [
+            r"\bsouthern reach\b",
+            r"\bannihilation\b",
+            r"\bauthority\b",
+            r"\bacceptance\b",
+            r"\babsolution\b",
+        ]),
+        ("The Expanse", [
+            r"\bleviathan wakes\b",
+            r"\bcaliban'?s war\b",
+            r"\babaddon'?s gate\b",
+            r"\bcibola burn\b",
+            r"\bnemesis games\b",
+            r"\bbabylon'?s ashes\b",
+            r"\bpersepolis rising\b",
+            r"\btiamat'?s wrath\b",
+            r"\bleviathan falls\b",
+        ]),
+        ("Foundation", [
+            r"\bfoundation\b",
+            r"\bfoundation and empire\b",
+            r"\bsecond foundation\b",
+            r"\bfoundation'?s edge\b",
+            r"\bfoundation and earth\b",
+        ]),
+        ("Hyperion Cantos", [
+            r"\bhyperion\b",
+            r"\bfall of hyperion\b",
+            r"\bendymion\b",
+            r"\brise of endymion\b",
+        ]),
+        ("Ender's Game", [
+            r"\bender'?s game\b",
+            r"\bspeaker for the dead\b",
+            r"\bxenocide\b",
+            r"\bchildren of the mind\b",
+            r"\bender'?s shadow\b",
+        ]),
+        ("Stormlight Archive", [
+            r"\bway of kings\b",
+            r"\bwords of radiance\b",
+            r"\boathbringer\b",
+            r"\brhythm of war\b",
+            r"\bwind and truth\b",
+            r"\bstormlight archive\b",
+        ]),
+        ("Mistborn", [
+            r"\bmistborn\b",
+            r"\bthe final empire\b",
+            r"\bwell of ascension\b",
+            r"\bhero of ages\b",
+            r"\balloy of law\b",
+            r"\bshadows of self\b",
+            r"\bbands of mourning\b",
+            r"\bthe lost metal\b",
+        ]),
+        ("Red Rising", [
+            r"\bred rising\b",
+            r"\bgolden son\b",
+            r"\bmorning star\b",
+            r"\biron gold\b",
+            r"\bdark age\b",
+            r"\blight bringer\b",
+        ]),
+        ("The Witcher", [
+            r"\bthe last wish\b",
+            r"\bsword of destiny\b",
+            r"\bblood of elves\b",
+            r"\btime of contempt\b",
+            r"\bbaptism of fire\b",
+            r"\btower of the swallow\b",
+            r"\blady of the lake\b",
+        ]),
+        ("Harry Potter", [r"\bharry potter\b"]),
+        ("The Wheel of Time", [r"\bwheel of time\b", r"\beye of the world\b", r"\bthe great hunt\b"]),
+        ("The First Law", [r"\bthe blade itself\b", r"\bbefore they are hanged\b", r"\blast argument of kings\b"]),
+        ("The Kingkiller Chronicle", [r"\bname of the wind\b", r"\bwise man'?s fear\b"]),
+        ("Earthsea", [r"\bwizard of earthsea\b", r"\btombs of atuan\b", r"\bfarthest shore\b", r"\btehanu\b"]),
+        ("The Hitchhiker's Guide", [r"\bhitchhiker'?s guide\b", r"\brestaurant at the end of the universe\b"]),
+        ("The Murderbot Diaries", [r"\ball systems red\b", r"\bartificial condition\b", r"\brogue protocol\b", r"\bexit strategy\b", r"\bnetwork effect\b"]),
+        ("The Silo Trilogy", [r"\bwool\b.*\bhowey\b", r"\bshift\b.*\bhowey\b", r"\bdust\b.*\bhowey\b"]),
+        ("Children of Time", [r"\bchildren of time\b", r"\bchildren of ruin\b", r"\bchildren of memory\b"]),
+    ]
+
+    # Guard author matching for generic titles so false positives never happen
+    SERIES_AUTHOR_HINTS = {
+        "The Border Trilogy": ["mccarthy"],
+        "Leviathan": ["westerfeld"],
+        "The Southern Reach": ["vandermeer"],
+        "Foundation": ["asimov"],
+        "The Expanse": ["corey"],
+        "Dune": ["herbert"],
+        "Remembrance of Earth's Past": ["liu"],
+        "The Lord of the Rings": ["tolkien"],
+        "A Song of Ice and Fire": ["martin"],
+    }
+
+    # Clean broad genre shelves -> keyword signals
+    GENRE_RULES = {
+        "Sci-Fi": [
+            "science fiction", "sci-fi", "science-fiction", "cyberpunk", "space opera",
+            "steampunk", "dystopia", "dystopian", "post-apocalyptic", "post apocalyptic",
+            "apocalyptic", "time travel", "extraterrestrial", "alien", "space exploration",
+            "mars (planet)", "genetic engineering", "artificial intelligence", "speculative fiction",
+            "utopian", "totalitarianism", "interplanetary", "space flight", "astronaut",
+        ],
+        "Fantasy": [
+            "fantasy", "fantástico", "magic", "magical realism", "middle earth",
+            "mythology", "mythological", "myth", "dragons", "vampires", "urban fantasy",
+            "dark fantasy", "epic fantasy", "high fantasy", "paranormal", "supernatural",
+            "wizards", "sorcery", "gods", "norse mythology", "greek mythology", "trojan war",
+            "fairy tales", "sword and sorcery",
+        ],
+        "Horror & Thriller": [
+            "horror", "thriller", "suspense", "mystery", "detective", "crime fiction",
+            "crime & mystery", "crime & thriller", "gothic", "weird fiction",
+            "psychological thriller", "lovecraft", "cosmic horror", "occult",
+            "murder -- fiction", "drug traffic", "hit men", "serial killer",
+        ],
+        "History & Non-Fiction": [
+            "non-fiction", "nonfiction", "biography", "autobiography", "memoir",
+            "history", "world war", "holocaust", "nanking", "nanjing", "massacre",
+            "medical ethics", "cancer patients", "african american women", "cells",
+            "politics and government", "political science", "tyranny", "authoritarianism",
+            "fascism", "nazism", "national socialism", "propaganda", "military art",
+            "art of war", "journalism", "true crime", "economics", "sociology",
+            "popular science", "natural history", "historical account", "essays",
+        ],
+        "Philosophy": [
+            "philosophy", "existentialism", "absurdism", "stoicism", "ethics",
+            "political philosophy", "metaphysics", "epistemology", "nihilism",
+            "suicide -- philosophy", "meaning (philosophy)", "military strategy",
+            "war -- early works", "military art and science -- early works",
+        ],
+        "Classics": [
+            "classics", "classic literature", "epic poetry", "old english",
+            "anglo-saxon", "russian literature", "19th century", "great depression",
+            "psychological fiction", "didactic fiction", "political satire", "allegory",
+            "fables", "satire",
+        ],
+    }
+
+    CURATED_GENRE_HINTS = {
+        "mein kampf": ["History & Non-Fiction"],
+        "on tyranny": ["History & Non-Fiction", "Philosophy"],
+        "the art of war": ["Philosophy", "Classics", "History & Non-Fiction"],
+        "the myth of sisyphus": ["Philosophy", "Classics"],
+        "the rape of nanking": ["History & Non-Fiction"],
+        "the immortal life of henrietta lacks": ["History & Non-Fiction"],
+        "1984": ["Sci-Fi", "Classics"],
+        "animal farm": ["Classics"],
+        "project hail mary": ["Sci-Fi"],
+        "the martian": ["Sci-Fi"],
+        "cat's cradle": ["Sci-Fi", "Classics"],
+        "station eleven": ["Sci-Fi"],
+        "annihilation": ["Sci-Fi", "Horror & Thriller"],
+        "the road": ["Sci-Fi", "Horror & Thriller"],
+        "no country for old men": ["Horror & Thriller", "Fiction"],
+        "blood meridian": ["Fiction", "Classics"],
+        "the fisherman": ["Horror & Thriller"],
+        "american gods": ["Fantasy"],
+        "the song of achilles": ["Fantasy", "Fiction"],
+        "piranesi": ["Fantasy"],
+        "fevre dream": ["Fantasy", "Horror & Thriller"],
+        "beowulf": ["Classics", "Fantasy"],
+        "crime and punishment": ["Classics"],
+        "the brothers karamazov": ["Classics"],
+        "the grapes of wrath": ["Classics"],
+        "culpability": ["Horror & Thriller", "Fiction"],
+        "remarkably bright creatures": ["Fiction"],
+        "water for elephants": ["Fiction"],
+        "the tortilla curtain": ["Fiction"],
+        "heart the lover": ["Fiction"],
+        "all the pretty horses": ["Fiction"],
+        "border trilogy": ["Fiction"],
+    }
+
+
+    def norm(s: str) -> str:
+        return re.sub(r"\s+", " ", (s or "").strip().lower())
+
+
+    def clean_search_title(title: str) -> str:
+        t = title or ""
+        t = re.sub(r"\s*\([^)]*\)\s*", " ", t)
+        t = re.sub(r":\s*(a novel|book\s+\w+|part\s+\d+|the\s+.*trilogy).*$", "", t, flags=re.I)
+        t = re.sub(r"^border trilogy\s*\d*\s*[-–:]\s*", "", t, flags=re.I)
+        return re.sub(r"\s+", " ", t).strip()
+
+
+    def clean_author(author: str) -> str:
+        if not author:
+            return ""
+        a = author.split(";")[0] if ";" in author else author
+        if "," in a:
+            parts = [p.strip() for p in a.split(",") if p.strip()]
+            if len(parts) == 2 and len(parts[0].split()) <= 2:
+                a = f"{parts[1]} {parts[0]}"
+            else:
+                a = parts[0]
+        a = re.sub(r"active\s+.*?\b", "", a, flags=re.I).strip()
+        return a.strip(" ;,")
+
+
+    def load_cache() -> dict:
+        if os.path.exists(CACHE_PATH):
+            try:
+                with open(CACHE_PATH, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {}
+
+
+    def save_cache(cache: dict) -> None:
+        if DRY_RUN:
+            return
+        try:
+            tmp = CACHE_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(cache, f, indent=2, sort_keys=True)
+            os.replace(tmp, CACHE_PATH)
+        except Exception as e:
+            print(f"[warn] could not write cache {CACHE_PATH}: {e}")
+
+
+    def fetch_openlibrary(title: str, author: str) -> dict:
+        q_title = clean_search_title(title)
+        q_author = clean_author(author)
+        params = {
+            "title": q_title,
+            "limit": "3",
+            "fields": "title,author_name,subject,first_publish_year",
+        }
+        if q_author and q_author.lower() not in ("anonymous", "unknown"):
+            params["author"] = q_author
+        url = "https://openlibrary.org/search.json?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+                docs = data.get("docs") or []
+                if not docs and "author" in params:
+                    params.pop("author")
+                    url2 = "https://openlibrary.org/search.json?" + urllib.parse.urlencode(params)
+                    req2 = urllib.request.Request(url2, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+                    with urllib.request.urlopen(req2, timeout=12) as resp2:
+                        docs = json.loads(resp2.read().decode("utf-8", "replace")).get("docs") or []
+                if docs:
+                    doc = docs[0]
+                    return {
+                        "ol_title": doc.get("title"),
+                        "subjects": [s.lower() for s in (doc.get("subject") or [])[:40]],
+                        "first_publish_year": doc.get("first_publish_year"),
+                    }
+        except Exception as e:
+            print(f"[warn] Open Library lookup failed for '{title}': {e}")
+        return {"ol_title": None, "subjects": [], "first_publish_year": None}
+
+
+    def extract_opf_series(file_paths: list) -> str:
+        for fp in file_paths:
+            if not fp or not fp.lower().endswith(".epub"):
+                continue
+            local_fp = fp
+            if not os.path.exists(local_fp) and fp.startswith("/books/"):
+                local_fp = os.path.join(BOOKS_DIR, fp[len("/books/"):])
+            if not os.path.exists(local_fp):
+                continue
+            try:
+                with zipfile.ZipFile(local_fp, "r") as zf:
+                    opfs = [n for n in zf.namelist() if n.lower().endswith(".opf")]
+                    if not opfs:
+                        continue
+                    root = ET.fromstring(zf.read(opfs[0]))
+                    for elem in root.iter():
+                        tag = elem.tag.split("}")[-1].lower()
+                        if tag == "meta":
+                            name = (elem.attrib.get("name") or "").lower()
+                            prop = (elem.attrib.get("property") or "").lower()
+                            if name == "calibre:series" and elem.attrib.get("content"):
+                                return elem.attrib["content"].strip()
+                            if prop == "belongs-to-collection" and elem.text and elem.text.strip():
+                                return elem.text.strip()
+            except Exception:
+                continue
+        return ""
+
+
+    def detect_series_name(title: str, author: str, file_paths: list, opf_series: str) -> str:
+        t_norm = norm(title)
+        a_norm = norm(author)
+        combined_text = t_norm + " " + " ".join(norm(os.path.basename(p)) for p in file_paths)
+
+        for canonical, patterns in CANONICAL_SERIES:
+            hints = SERIES_AUTHOR_HINTS.get(canonical)
+            if hints and a_norm and not any(h in a_norm for h in hints):
+                continue
+            for pat in patterns:
+                if re.search(pat, combined_text, flags=re.I):
+                    return canonical
+
+        if opf_series and len(opf_series) >= 3:
+            for canonical, patterns in CANONICAL_SERIES:
+                for pat in patterns:
+                    if re.search(pat, opf_series, flags=re.I):
+                        return canonical
+            return opf_series.strip()
+
+        for fp in file_paths:
+            base = os.path.splitext(os.path.basename(fp))[0]
+            m = re.match(r"^(.+?)\s+(?:Book\s+|Vol\.?\s*)?0?\d{1,2}\s*[-–:]\s+.+$", base, flags=re.I)
+            if m:
+                cand = m.group(1).strip()
+                if len(cand) >= 3 and not re.match(r"^\d+$", cand):
+                    return cand
+
+        m = re.search(
+            r"\(([^()]{3,50}?(?:trilogy|series|chronicles|saga|cycle|quartet|duology|cantos))\)",
+            title,
+            flags=re.I,
+        )
+        if m:
+            return re.sub(r"\s+(trilogy|series|quartet|duology)$", "", m.group(1), flags=re.I).strip()
+
+        return ""
+
+
+    def classify_genres(series_info: dict, ol_data: dict, series_group: str) -> list:
+        if series_info["library_type"] == 5 or series_info["library_name"].lower() == "comic":
+            return ["Comics"]
+
+        t_norm = norm(series_info["name"])
+        for key, shelves in CURATED_GENRE_HINTS.items():
+            if key in t_norm:
+                return list(shelves)
+
+        series_genre_defaults = {
+            "Dune": ["Sci-Fi"],
+            "Remembrance of Earth's Past": ["Sci-Fi"],
+            "The Expanse": ["Sci-Fi"],
+            "Foundation": ["Sci-Fi", "Classics"],
+            "Hyperion Cantos": ["Sci-Fi"],
+            "Ender's Game": ["Sci-Fi"],
+            "Red Rising": ["Sci-Fi"],
+            "Leviathan": ["Sci-Fi", "Fantasy"],
+            "The Southern Reach": ["Sci-Fi", "Horror & Thriller"],
+            "The Lord of the Rings": ["Fantasy", "Classics"],
+            "A Song of Ice and Fire": ["Fantasy"],
+            "Stormlight Archive": ["Fantasy"],
+            "Mistborn": ["Fantasy"],
+            "The Witcher": ["Fantasy"],
+            "The Border Trilogy": ["Fiction"],
+        }
+        if series_group in series_genre_defaults:
+            return list(series_genre_defaults[series_group])
+
+        raw_terms = []
+        if series_info["genres"]:
+            raw_terms.extend([g.strip().lower() for g in series_info["genres"].split(",") if g.strip()])
+        raw_terms.extend(ol_data.get("subjects") or [])
+
+        is_historical_fiction = any(
+            "historical fiction" in t or ("historical" in t and "fiction" in " ".join(raw_terms))
+            for t in raw_terms
+        )
+        scores = defaultdict(int)
+        for term in raw_terms:
+            for shelf, keywords in GENRE_RULES.items():
+                if shelf == "History & Non-Fiction" and is_historical_fiction and term in ("historical", "history", "historical fiction"):
+                    continue
+                if shelf == "Sci-Fi" and "science" in term and "science fiction" not in term and "sci-fi" not in term:
+                    continue
+                for kw in keywords:
+                    if kw in term:
+                        scores[shelf] += 1
+                        break
+
+        fpy = ol_data.get("first_publish_year")
+        if isinstance(fpy, int) and fpy <= 1955:
+            scores["Classics"] += 2
+
+        ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+        chosen = [shelf for shelf, sc in ranked if sc >= 1][:2]
+
+        if "Sci-Fi" in chosen and "Fantasy" in chosen and scores["Fantasy"] == 1 and scores["Sci-Fi"] >= 2:
+            chosen.remove("Fantasy")
+
+        if not chosen:
+            chosen = ["Fiction"]
+
+        return chosen
+
+
+    def read_kavita_state(db_path: str) -> tuple:
+        # Copy WAL-mode SQLite DB + sidecars to /tmp so we can read safely from a readOnly mount
+        tmpdir = tempfile.mkdtemp(prefix="kavita-ro-")
+        try:
+            for src in glob.glob(db_path + "*"):
+                shutil.copy2(src, os.path.join(tmpdir, os.path.basename(src)))
+            snap = os.path.join(tmpdir, os.path.basename(db_path))
+            con = sqlite3.connect(snap)
+            cur = con.cursor()
+
+            api_key = KAVITA_API_KEY
+            if not api_key:
+                row = cur.execute(
+                    "SELECT Key FROM AppUserAuthKey WHERE AppUserId=? AND Name='opds' LIMIT 1",
+                    (OWNER_USER_ID,),
+                ).fetchone()
+                if not row:
+                    row = cur.execute(
+                        "SELECT Key FROM AppUserAuthKey WHERE AppUserId=? LIMIT 1",
+                        (OWNER_USER_ID,),
+                    ).fetchone()
+                if not row:
+                    raise RuntimeError(f"No AuthKey found in {db_path} for user {OWNER_USER_ID}")
+                api_key = row[0]
+
+            series_rows = cur.execute("""
+                SELECT
+                    s.Id,
+                    s.Name,
+                    s.FolderPath,
+                    s.LibraryId,
+                    l.Name AS LibraryName,
+                    l.Type AS LibraryType,
+                    (SELECT GROUP_CONCAT(g.Title, ', ')
+                     FROM GenreSeriesMetadata gm
+                     JOIN Genre g ON g.Id = gm.GenresId
+                     WHERE gm.SeriesMetadatasId = sm.Id) AS Genres,
+                    (SELECT GROUP_CONCAT(p.Name, '; ')
+                     FROM SeriesMetadataPeople smp
+                     JOIN Person p ON p.Id = smp.PersonId
+                     WHERE smp.SeriesMetadataId = sm.Id AND smp.Role = 3) AS Authors,
+                    (SELECT COUNT(*)
+                     FROM Volume v
+                     JOIN Chapter c ON c.VolumeId = v.Id
+                     WHERE v.SeriesId = s.Id) AS ChapterCount
+                FROM Series s
+                JOIN Library l ON l.Id = s.LibraryId
+                LEFT JOIN SeriesMetadata sm ON sm.SeriesId = s.Id
+                ORDER BY s.LibraryId, s.Name
+            """).fetchall()
+
+            files_by_series = defaultdict(list)
+            for sid, fpath in cur.execute("""
+                SELECT v.SeriesId, mf.FilePath
+                FROM Volume v
+                JOIN Chapter c ON c.VolumeId = v.Id
+                JOIN MangaFile mf ON mf.ChapterId = c.Id
+            """).fetchall():
+                files_by_series[sid].append(fpath)
+
+            existing_membership = defaultdict(set)
+            for cid, sid in cur.execute("SELECT CollectionsId, ItemsId FROM AppUserCollectionSeries").fetchall():
+                existing_membership[cid].add(sid)
+
+            con.close()
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+        series_list = []
+        for r in series_rows:
+            sid = r[0]
+            series_list.append({
+                "id": sid,
+                "name": r[1],
+                "folder_path": r[2] or "",
+                "library_id": r[3],
+                "library_name": r[4],
+                "library_type": r[5],
+                "genres": r[6] or "",
+                "authors": r[7] or "",
+                "chapter_count": r[8] or 1,
+                "files": files_by_series.get(sid, []),
+            })
+        return api_key, series_list, existing_membership
+
+
+    class KavitaClient:
+        def __init__(self, base_url: str, api_key: str):
+            self.base_url = base_url
+            self.api_key = api_key
+            self.token = self._authenticate()
+
+        def _authenticate(self) -> str:
+            url = f"{self.base_url}/api/Plugin/authenticate?apiKey={urllib.parse.quote(self.api_key)}&pluginName=kavita-autosort"
+            req = urllib.request.Request(url, method="POST", data=b"", headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return json.loads(r.read().decode("utf-8"))["token"]
+
+        def request(self, method: str, path: str, payload=None):
+            headers = {
+                "Authorization": f"Bearer {self.token}",
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json",
+            }
+            data = None
+            if payload is not None:
+                headers["Content-Type"] = "application/json"
+                data = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(self.base_url + path, method=method, data=data, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    raw = r.read().decode("utf-8", "replace")
+                    if not raw:
+                        return None
+                    try:
+                        return json.loads(raw)
+                    except json.JSONDecodeError:
+                        return raw
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", "replace")
+                raise RuntimeError(f"Kavita API {method} {path} failed ({e.code}): {body[:300]}") from e
+
+        def get_collections(self) -> list:
+            return self.request("GET", "/api/Collection") or []
+
+        def add_series_to_collection(self, collection_id: int, title: str, series_ids: list):
+            return self.request("POST", "/api/Collection/update-for-series", {
+                "collectionTagId": collection_id,
+                "collectionTagTitle": title,
+                "seriesIds": sorted(series_ids),
+            })
+
+        def remove_series_from_collection(self, collection_id: int, series_ids_to_remove: list):
+            return self.request("POST", "/api/Collection/update-series", {
+                "tag": {"id": collection_id},
+                "seriesIdsToRemove": sorted(series_ids_to_remove),
+            })
+
+        def update_collection_meta(self, col: dict, summary: str, promoted: bool = True):
+            payload = dict(col)
+            payload["summary"] = summary
+            payload["promoted"] = promoted
+            return self.request("POST", "/api/Collection/update", payload)
+
+
+    def main():
+        print(f"=== kavita-autosort (DRY_RUN={DRY_RUN}) ===")
+        api_key, series_list, existing_membership = read_kavita_state(KAVITA_DB)
+        print(f"Loaded {len(series_list)} series from Kavita DB")
+
+        cache = load_cache()
+        cache_dirty = False
+
+        genre_buckets = defaultdict(set)
+        series_buckets = defaultdict(set)
+        series_chapter_totals = defaultdict(int)
+
+        for s in series_list:
+            cache_key = f"{norm(s['name'])}|{norm(clean_author(s['authors']))}"
+            cached = cache.get(cache_key)
+            if not cached:
+                opf_series = extract_opf_series(s["files"])
+                ol = fetch_openlibrary(s["name"], s["authors"]) if s["library_type"] != 5 else {"subjects": [], "first_publish_year": None}
+                cached = {
+                    "opf_series": opf_series,
+                    "subjects": ol.get("subjects", []),
+                    "first_publish_year": ol.get("first_publish_year"),
+                }
+                cache[cache_key] = cached
+                cache_dirty = True
+                time.sleep(0.25)
+
+            series_group = detect_series_name(s["name"], s["authors"], s["files"], cached.get("opf_series", ""))
+            if series_group:
+                series_buckets[series_group].add(s["id"])
+                series_chapter_totals[series_group] += s["chapter_count"]
+
+            genres = classify_genres(s, cached, series_group)
+            for g in genres:
+                genre_buckets[g].add(s["id"])
+
+        if cache_dirty:
+            save_cache(cache)
+
+        desired = {}
+        for g_name, sids in sorted(genre_buckets.items()):
+            if sids:
+                desired[g_name] = (set(sids), "genre")
+
+        for ser_name, sids in sorted(series_buckets.items()):
+            if len(sids) >= 2 or series_chapter_totals[ser_name] >= 2:
+                col_title = ser_name if ser_name not in desired else f"{ser_name} (Series)"
+                desired[col_title] = (set(sids), "series")
+
+        id_to_name = {s["id"]: s["name"] for s in series_list}
+        print("\n=== PLANNED COLLECTIONS ===")
+        for title, (sids, kind) in sorted(desired.items(), key=lambda x: (x[1][1], x[0])):
+            names = [id_to_name[i] for i in sorted(sids)]
+            print(f"  [{kind:6s}] {title} ({len(sids)}): {', '.join(names)}")
+
+        if DRY_RUN:
+            print("\nDry run complete (no changes applied).")
+            return
+
+        client = KavitaClient(KAVITA_URL, api_key)
+        existing = client.get_collections()
+        by_title = {c["title"].strip().lower(): c for c in existing}
+
+        for title, (target_ids, kind) in sorted(desired.items()):
+            summary = f"Auto-sorted {kind} collection {MARKER}"
+            col = by_title.get(title.strip().lower())
+            if col is None:
+                print(f"[create]  {title} (+{len(target_ids)} series)")
+                client.add_series_to_collection(0, title, list(target_ids))
+                existing = client.get_collections()
+                by_title = {c["title"].strip().lower(): c for c in existing}
+                col = by_title.get(title.strip().lower())
+                if col:
+                    client.update_collection_meta(col, summary=summary, promoted=True)
+            else:
+                cid = col["id"]
+                cur_ids = existing_membership.get(cid, set())
+                to_add = target_ids - cur_ids
+                to_remove = cur_ids - target_ids if (MARKER in (col.get("summary") or "")) else set()
+                if to_add:
+                    print(f"[update]  {title} (+{len(to_add)} series)")
+                    client.add_series_to_collection(cid, col["title"], list(to_add))
+                if to_remove:
+                    print(f"[prune]   {title} (-{len(to_remove)} series)")
+                    client.remove_series_from_collection(cid, list(to_remove))
+                if not col.get("promoted") or MARKER not in (col.get("summary") or ""):
+                    print(f"[promote] {title}")
+                    client.update_collection_meta(col, summary=summary, promoted=True)
+
+        print("\nAuto-sort sync complete!")
+
+
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kavita-autosort
+  namespace: media
+  labels:
+    app: kavita-autosort
+spec:
+  # Run every 30 minutes so newly downloaded books land in Collections automatically
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: kavita-autosort
+        spec:
+          restartPolicy: Never
+          # Schedule on the same non-pluto node as Kavita so local-path kavita-config PVC mounts cleanly
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - hydra
+                          - styx
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchExpressions:
+                      - key: app
+                        operator: In
+                        values:
+                          - kavita
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: autosort
+              image: python:3.12-alpine
+              command: ["python3", "/app/autosort.py"]
+              env:
+                - name: KAVITA_URL
+                  value: "http://kavita.media.svc.cluster.local"
+                - name: KAVITA_DB
+                  value: "/kavita-config/kavita.db"
+                - name: BOOKS_DIR
+                  value: "/books"
+                - name: CACHE_PATH
+                  value: "/media/.kavita-autosort-cache.json"
+                - name: PYTHONUNBUFFERED
+                  value: "1"
+              resources:
+                requests:
+                  cpu: "50m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "256Mi"
+              volumeMounts:
+                - name: script
+                  mountPath: /app/autosort.py
+                  subPath: autosort.py
+                  readOnly: true
+                - name: kavita-config
+                  mountPath: /kavita-config
+                  readOnly: true
+                - name: media
+                  mountPath: /media
+                - name: media
+                  mountPath: /books
+                  subPath: books
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: kavita-autosort-script
+            - name: kavita-config
+              persistentVolumeClaim:
+                claimName: kavita-config
+            - name: media
+              persistentVolumeClaim:
+                claimName: media-storage

@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - pvcs.yaml
   - kavita.yaml
+  - autosort-cronjob.yaml
   - shelfmark.yaml
   - kapowarr.yaml
   - slskd.yaml

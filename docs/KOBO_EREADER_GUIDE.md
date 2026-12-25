@@ -48,6 +48,7 @@ This guide covers the complete e-book and comic backend running in the `media` n
 | **Shelfmark** | On-demand book request & download hub (direct sources + Prowlarr/qBittorrent) | `https://book-requests.apollan.cc` (`shelfmark.apollan.cc`) | `http://shelfmark.media.svc.cluster.local:8084` | `/books`, `/downloads`, `/media`, `/config` (5Gi) |
 | **Kapowarr** | Comic volume tracker & downloader (GetComics DDL + qBittorrent) | `https://comics.apollan.cc` (`kapowarr.apollan.cc`) | `http://kapowarr.media.svc.cluster.local:5656` | `/comics`, `/downloads`, `/app/temp_downloads` (local `emptyDir`), `/app/db` (5Gi) |
 | **slskd (Soulseek + VPN)** | Peer-to-peer book source for Shelfmark via Gluetun Surfshark VPN | Internal only (SSH port-forward `:5030`) | `http://slskd.media.svc.cluster.local:5030` | `/downloads/slskd`, `/books` (read-only share), `/app` (5Gi) |
+| **kavita-autosort** | CronJob (`*/30 * * * *`) auto-sorting books into Promoted Genre & Series Collections via Kavita API + Open Library | N/A (background job) | Calls `kavita:80` | `/kavita-config` (RO), `/books` (RO), `/media/.kavita-autosort-cache.json` |
 
 > [!NOTE]
 > All three deployments run in `namespace: media`, mount the existing `media-storage` `ReadWriteMany` PVC, keep their SQLite config databases on `local-path`, and are pinned to `hydra`/`styx` (never `pluto`).

@@ -640,9 +640,9 @@ data:
                 "seriesIds": sorted(series_ids),
             })
 
-        def remove_series_from_collection(self, collection_id: int, series_ids_to_remove: list):
+        def remove_series_from_collection(self, col: dict, series_ids_to_remove: list):
             return self.request("POST", "/api/Collection/update-series", {
-                "tag": {"id": collection_id},
+                "tag": col,
                 "seriesIdsToRemove": sorted(series_ids_to_remove),
             })
 
@@ -737,7 +737,7 @@ data:
                     client.add_series_to_collection(cid, col["title"], list(to_add))
                 if to_remove:
                     print(f"[prune]   {title} (-{len(to_remove)} series)")
-                    client.remove_series_from_collection(cid, list(to_remove))
+                    client.remove_series_from_collection(col, list(to_remove))
                 if not col.get("promoted") or MARKER not in (col.get("summary") or ""):
                     print(f"[promote] {title}")
                     client.update_collection_meta(col, summary=summary, promoted=True)

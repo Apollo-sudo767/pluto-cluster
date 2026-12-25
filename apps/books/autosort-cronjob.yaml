@@ -215,16 +215,21 @@ data:
             "popular science", "natural history", "historical account", "essays",
         ],
         "Philosophy": [
-            "philosophy", "existentialism", "absurdism", "stoicism", "ethics",
-            "political philosophy", "metaphysics", "epistemology", "nihilism",
+            "philosophy", "existentialism", "absurdism", "stoicism", "stoics", "ethics",
+            "political philosophy", "metaphysics", "epistemology", "nihilism", "logic",
             "suicide -- philosophy", "meaning (philosophy)", "military strategy",
             "war -- early works", "military art and science -- early works",
+            "conduct of life", "virtue", "moral", "republic", "statecraft", "justice",
+            "taoism", "zen", "buddhism", "confucianism", "plato", "aristotle",
+            "marcus aurelius", "seneca", "epictetus", "nietzsche", "sartre", "kant",
+            "descartes", "spinoza", "schopenhauer", "kierkegaard", "hegel", "hume",
+            "locke", "hobbes", "rousseau", "machiavelli", "arendt", "camus",
         ],
         "Classics": [
             "classics", "classic literature", "epic poetry", "old english",
             "anglo-saxon", "russian literature", "19th century", "great depression",
             "psychological fiction", "didactic fiction", "political satire", "allegory",
-            "fables", "satire",
+            "fables", "satire", "ancient greece", "ancient rome", "classical",
         ],
     }
 
@@ -233,6 +238,27 @@ data:
         "on tyranny": ["History & Non-Fiction", "Philosophy"],
         "the art of war": ["Philosophy", "Classics", "History & Non-Fiction"],
         "the myth of sisyphus": ["Philosophy", "Classics"],
+        "meditations": ["Philosophy", "Classics"],
+        "the republic": ["Philosophy", "Classics"],
+        "the prince": ["Philosophy", "Classics", "History & Non-Fiction"],
+        "nicomachean ethics": ["Philosophy", "Classics"],
+        "letters from a stoic": ["Philosophy", "Classics"],
+        "discourses": ["Philosophy", "Classics"],
+        "enchiridion": ["Philosophy", "Classics"],
+        "book of five rings": ["Philosophy", "Classics"],
+        "tao te ching": ["Philosophy", "Classics"],
+        "beyond good and evil": ["Philosophy", "Classics"],
+        "thus spoke zarathustra": ["Philosophy", "Classics"],
+        "the gay science": ["Philosophy", "Classics"],
+        "notes from underground": ["Philosophy", "Classics"],
+        "the stranger": ["Philosophy", "Classics"],
+        "the plague": ["Philosophy", "Classics"],
+        "man's search for meaning": ["Philosophy", "History & Non-Fiction"],
+        "existentialism is a humanism": ["Philosophy"],
+        "the social contract": ["Philosophy", "Classics"],
+        "eichmann in jerusalem": ["Philosophy", "History & Non-Fiction"],
+        "origins of totalitarianism": ["Philosophy", "History & Non-Fiction"],
+        "federalist": ["History & Non-Fiction", "Classics"],
         "the rape of nanking": ["History & Non-Fiction"],
         "the immortal life of henrietta lacks": ["History & Non-Fiction"],
         "1984": ["Sci-Fi", "Classics"],
@@ -446,6 +472,8 @@ data:
         raw_terms = []
         if series_info["genres"]:
             raw_terms.extend([g.strip().lower() for g in series_info["genres"].split(",") if g.strip()])
+        if series_info["authors"]:
+            raw_terms.append(series_info["authors"].lower())
         raw_terms.extend(ol_data.get("subjects") or [])
 
         is_historical_fiction = any(

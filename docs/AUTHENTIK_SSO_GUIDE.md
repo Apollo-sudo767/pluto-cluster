@@ -40,7 +40,11 @@
 
 1. Open **`https://auth.apollan.cc/if/flow/initial-setup/`** to set your `akadmin` email & password (and enroll a passkey/TOTP authenticator!).
 2. Verify all Blueprints applied cleanly under **Admin Interface ➔ System ➔ Blueprints** (`Pluto Cluster - Apps, OIDC, Proxy Outpost & RBAC` should show **Applied**).
-3. Create user accounts for friends/family under **Directory ➔ Users** and add them to **`Media Users`** (they get Books/Jellyfin/Requests/Matrix, while only **`authentik Admins`** can open `*arr`, qBittorrent, Kapowarr, Homepage, and Headlamp).
+3. Assign users into the 4-tier RBAC hierarchy under **Directory ➔ Groups**:
+   - **`authentik Admins`** *(Tier 0 — break-glass superuser)*: `akadmin` **only** (full Authentik superuser).
+   - **`Cluster Admins`** *(Tier 1 — cluster owner)*: Apollo (`root` / `librarian`) — all apps including **Headlamp K8s (`k8s.apollan.cc`)**, without Authentik superuser.
+   - **`Co-Admins`** *(Tier 2 — server co-hosts)*: `rockslide` — Homepage + `*arr` / qBittorrent / Kapowarr + Media apps (**blocked** from Headlamp K8s & Authentik Admin).
+   - **`Media Users`** *(Tier 3 — friends & family)*: Books (Kavita), Shelfmark, Jellyfin, Jellyseerr, and Matrix only.
 
 ---
 

@@ -15,7 +15,27 @@ data:
     entries:
       # =====================================================================
       # 1. RBAC GROUPS & RECOVERY / INVITE LINK FLOW
+      #    Tier 0: authentik Admins (built-in, is_superuser=true) -> akadmin ONLY
+      #    Tier 1: Cluster Admins   (is_superuser=false) -> Apollo (root/librarian): ALL apps incl. Headlamp K8s
+      #    Tier 2: Co-Admins        (is_superuser=false) -> rockslide: Homepage + *arr/torrents/comics (NO K8s / NO Authentik superuser)
+      #    Tier 3: Media Users      (is_superuser=false) -> friends & family: Books, Jellyfin, Requests, Matrix only
       # =====================================================================
+      - model: authentik_core.group
+        id: group-cluster-admins
+        state: present
+        identifiers:
+          name: "Cluster Admins"
+        attrs:
+          is_superuser: false
+
+      - model: authentik_core.group
+        id: group-co-admins
+        state: present
+        identifiers:
+          name: "Co-Admins"
+        attrs:
+          is_superuser: false
+
       - model: authentik_core.group
         id: group-media-users
         state: present
@@ -302,6 +322,24 @@ data:
           order: 0
           enabled: true
 
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-prowlarr
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-prowlarr
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
       # --- Radarr ---
       - model: authentik_providers_proxy.proxyprovider
         id: radarr-proxy
@@ -337,6 +375,24 @@ data:
           group: !Find [authentik_core.group, [name, "authentik Admins"]]
         attrs:
           order: 0
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-radarr
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-radarr
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
           enabled: true
 
       # --- Sonarr ---
@@ -376,6 +432,24 @@ data:
           order: 0
           enabled: true
 
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-sonarr
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-sonarr
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
       # --- qBittorrent (torrents.apollan.cc) ---
       - model: authentik_providers_proxy.proxyprovider
         id: torrents-proxy
@@ -412,6 +486,24 @@ data:
           order: 0
           enabled: true
 
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-torrents
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-torrents
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
       # --- qBittorrent alias (qbittorrent.apollan.cc) ---
       - model: authentik_providers_proxy.proxyprovider
         id: qbittorrent-alias-proxy
@@ -445,6 +537,24 @@ data:
           group: !Find [authentik_core.group, [name, "authentik Admins"]]
         attrs:
           order: 0
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-qbittorrent-alias
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-qbittorrent-alias
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
           enabled: true
 
       # --- Kapowarr (comics.apollan.cc) ---
@@ -484,6 +594,24 @@ data:
           order: 0
           enabled: true
 
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-comics
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-comics
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
       # --- Kapowarr alias (kapowarr.apollan.cc) ---
       - model: authentik_providers_proxy.proxyprovider
         id: kapowarr-alias-proxy
@@ -518,6 +646,24 @@ data:
           group: !Find [authentik_core.group, [name, "authentik Admins"]]
         attrs:
           order: 0
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-kapowarr-alias
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-kapowarr-alias
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
           enabled: true
 
       # --- Homepage (home.apollan.cc) ---
@@ -556,6 +702,24 @@ data:
           order: 0
           enabled: true
 
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-homepage
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-homepage
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
       # --- Headlamp Kubernetes Dashboard (k8s.apollan.cc) ---
       - model: authentik_providers_proxy.proxyprovider
         id: headlamp-proxy
@@ -583,6 +747,7 @@ data:
           meta_description: "Pluto Cluster Kubernetes Dashboard"
           policy_engine_mode: any
 
+      # Headlamp K8s is strictly restricted to Tier 0 (akadmin) & Tier 1 (Cluster Admins) — Co-Admins blocked!
       - model: authentik_policies.policybinding
         state: present
         identifiers:
@@ -590,6 +755,15 @@ data:
           group: !Find [authentik_core.group, [name, "authentik Admins"]]
         attrs:
           order: 0
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-headlamp
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
           enabled: true
 
       # =====================================================================

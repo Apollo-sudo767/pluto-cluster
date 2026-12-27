@@ -44,6 +44,43 @@ data:
         attrs:
           is_superuser: false
 
+      # Clean Password + Confirm Password prompt fields shared by recovery & claim flows
+      - model: authentik_stages_prompt.prompt
+        id: prompt-field-password
+        state: present
+        identifiers:
+          name: "pluto-field-password"
+        attrs:
+          field_key: "password"
+          label: "New Password"
+          type: "password"
+          required: true
+          placeholder: "Choose a strong password"
+          order: 100
+
+      - model: authentik_stages_prompt.prompt
+        id: prompt-field-password-repeat
+        state: present
+        identifiers:
+          name: "pluto-field-password-repeat"
+        attrs:
+          field_key: "password_repeat"
+          label: "Confirm Password"
+          type: "password"
+          required: true
+          placeholder: "Re-enter your password"
+          order: 101
+
+      - model: authentik_stages_prompt.promptstage
+        id: stage-pluto-set-password
+        state: present
+        identifiers:
+          name: "pluto-set-password-prompt"
+        attrs:
+          fields:
+            - !KeyOf prompt-field-password
+            - !KeyOf prompt-field-password-repeat
+
       # One-time invite / password-setup flow used by "Create Recovery Link"
       - model: authentik_flows.flow
         id: flow-recovery
@@ -60,7 +97,7 @@ data:
         state: present
         identifiers:
           target: !KeyOf flow-recovery
-          stage: !Find [authentik_stages_prompt.promptstage, [name, "default-password-change-prompt"]]
+          stage: !KeyOf stage-pluto-set-password
           order: 10
         attrs:
           re_evaluate_policies: false
@@ -89,6 +126,120 @@ data:
           domain: "authentik-default"
         attrs:
           flow_recovery: !KeyOf flow-recovery
+
+      # =====================================================================
+      # 1b. SELF-SERVICE CLAIM FLOW FOR PRE-CREATED ACCOUNTS
+      #     URL: https://auth.apollan.cc/if/flow/claim-account/
+      #     Friends enter their pre-created username ONCE, set their password,
+      #     and are logged in. Once a password is set, DenyStage permanently
+      #     blocks anyone else from claiming that account.
+      # =====================================================================
+      - model: authentik_stages_identification.identificationstage
+        id: stage-claim-identify
+        state: present
+        identifiers:
+          name: "pluto-claim-identify"
+        attrs:
+          user_fields:
+            - username
+            - email
+          case_insensitive_matching: true
+          pretend_user_exists: false
+
+      - model: authentik_stages_deny.denystage
+        id: stage-claim-deny
+        state: present
+        identifiers:
+          name: "pluto-claim-deny-already-claimed"
+        attrs:
+          deny_message: "This account has already been claimed! Please sign in normally at https://auth.apollan.cc"
+
+      - model: authentik_policies_expression.expressionpolicy
+        id: policy-account-already-claimed
+        state: present
+        identifiers:
+          name: "pluto-account-already-claimed"
+        attrs:
+          expression: |
+            user = request.context.get("pending_user")
+            if not user or user.username == "akadmin":
+                return True
+            return user.has_usable_password()
+
+      - model: authentik_flows.flow
+        id: flow-claim-account
+        state: present
+        identifiers:
+          slug: "claim-account"
+        attrs:
+          name: "Claim Pre-Created Account"
+          title: "Claim Your Solar Account"
+          designation: enrollment
+          authentication: require_unauthenticated
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-claim-account
+          stage: !KeyOf stage-claim-identify
+          order: 10
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        id: binding-claim-deny
+        state: present
+        identifiers:
+          target: !KeyOf flow-claim-account
+          stage: !KeyOf stage-claim-deny
+          order: 15
+        attrs:
+          re_evaluate_policies: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf binding-claim-deny
+          policy: !KeyOf policy-account-already-claimed
+          order: 0
+        attrs:
+          enabled: true
+          negate: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-claim-account
+          stage: !KeyOf stage-pluto-set-password
+          order: 20
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-claim-account
+          stage: !Find [authentik_stages_user_write.userwritestage, [name, "default-password-change-write"]]
+          order: 30
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-claim-account
+          stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
+          order: 40
+        attrs:
+          re_evaluate_policies: false
+
+      # Show "Sign up / Claim account" link right on the main https://auth.apollan.cc login screen
+      - model: authentik_stages_identification.identificationstage
+        state: present
+        identifiers:
+          name: "default-authentication-identification"
+        attrs:
+          enrollment_flow: !KeyOf flow-claim-account
 
       # =====================================================================
       # 2. NATIVE OIDC PROVIDERS & APPLICATIONS

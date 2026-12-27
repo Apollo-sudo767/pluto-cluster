@@ -14,7 +14,7 @@ data:
         blueprints.goauthentik.io/instantiate: "true"
     entries:
       # =====================================================================
-      # 1. RBAC GROUPS
+      # 1. RBAC GROUPS & RECOVERY / INVITE LINK FLOW
       # =====================================================================
       - model: authentik_core.group
         id: group-media-users
@@ -23,6 +23,52 @@ data:
           name: "Media Users"
         attrs:
           is_superuser: false
+
+      # One-time invite / password-setup flow used by "Create Recovery Link"
+      - model: authentik_flows.flow
+        id: flow-recovery
+        state: present
+        identifiers:
+          slug: "pluto-recovery-flow"
+        attrs:
+          name: "Account Setup & Password Recovery"
+          title: "Set Your Solar Account Password"
+          designation: recovery
+          authentication: none
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-recovery
+          stage: !Find [authentik_stages_prompt.promptstage, [name, "default-password-change-prompt"]]
+          order: 10
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-recovery
+          stage: !Find [authentik_stages_user_write.userwritestage, [name, "default-password-change-write"]]
+          order: 20
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-recovery
+          stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
+          order: 30
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_brands.brand
+        state: present
+        identifiers:
+          domain: "authentik-default"
+        attrs:
+          flow_recovery: !KeyOf flow-recovery
 
       # =====================================================================
       # 2. NATIVE OIDC PROVIDERS & APPLICATIONS

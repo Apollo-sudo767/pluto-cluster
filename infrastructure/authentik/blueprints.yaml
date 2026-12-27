@@ -222,14 +222,8 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
             - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
           redirect_uris:
-            - matching_mode: strict
-              url: "https://requests.apollan.cc/login"
-            - matching_mode: strict
-              url: "https://requests.apollan.cc/profile/settings/linked-accounts"
-            - matching_mode: strict
-              url: "https://jellyseerr.apollan.cc/login"
-            - matching_mode: strict
-              url: "https://jellyseerr.apollan.cc/profile/settings/linked-accounts"
+            - matching_mode: regex
+              url: "^https://(requests|jellyseerr)\\.apollan\\.cc/(login|profile/settings/linked-accounts|oauth/callback/oidc).*$"
 
       - model: authentik_core.application
         id: app-jellyseerr

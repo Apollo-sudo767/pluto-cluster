@@ -15,7 +15,7 @@ spec:
       labels:
         app: cloudflared
       annotations:
-        kubectl.kubernetes.io/restartedAt: "2026-12-22T05:15:00Z"
+        kubectl.kubernetes.io/restartedAt: "2026-12-27T06:20:00Z"
     spec:
       # Pin to hydra or styx (keeping pluto dedicated to game servers)
       affinity:

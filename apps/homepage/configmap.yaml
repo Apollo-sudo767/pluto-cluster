@@ -136,6 +136,16 @@ data:
             href: "https://one.dash.cloudflare.com"
             description: "Edge Tunnel Routing (apollan.cc)"
             ping: "https://joplin.apollan.cc"
+        - Authentik SSO:
+            icon: authentik.png
+            href: "https://auth.apollan.cc"
+            description: "Identity Provider & Embedded Proxy Outpost"
+            ping: "http://authentik-server.infrastructure.svc.cluster.local:9000/-/health/live/"
+        - Headlamp (Kubernetes):
+            icon: kubernetes.png
+            href: "https://k8s.apollan.cc"
+            description: "Pluto Cluster K8s Dashboard (Authentik SSO)"
+            ping: "http://headlamp.headlamp.svc.cluster.local:4466"
 
   bookmarks.yaml: |
     - Fleet Repositories:

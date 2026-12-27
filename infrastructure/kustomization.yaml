@@ -7,4 +7,5 @@ resources:
   - cloudflared
   - cloudflare-ddns
   - headlamp
-  - pocket-id
+  - authentik
+  # - pocket-id (replaced by Authentik at auth.apollan.cc)

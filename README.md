@@ -2,7 +2,7 @@
 
 High-Availability Kubernetes (K3s) GitOps & Workload Repository for the Pluto cluster.
 
-📖 **Documentation**: **[Solar Fleet Documentation](https://apollo-sudo767.github.io/solar-docs/fleet/pluto-cluster)** • **[Setup Guide](docs/SETUP_GUIDE.md)** • **[Secrets Guide](docs/SECRETS_GUIDE.md)** • **[Kubectl Guide](docs/KUBECTL_GUIDE.md)** • **[Kobo E-Reader Guide](docs/KOBO_EREADER_GUIDE.md)** • **[Venus ➔ Pluto Transfer Guide](TRANSFER.md)**
+📖 **Documentation**: **[Solar Fleet Documentation](https://apollo-sudo767.github.io/solar-docs/fleet/pluto-cluster)** • **[Setup Guide](docs/SETUP_GUIDE.md)** • **[Secrets Guide](docs/SECRETS_GUIDE.md)** • **[Kubectl Guide](docs/KUBECTL_GUIDE.md)** • **[Authentik SSO Guide](docs/AUTHENTIK_SSO_GUIDE.md)** • **[Kobo E-Reader Guide](docs/KOBO_EREADER_GUIDE.md)** • **[Venus ➔ Pluto Transfer Guide](TRANSFER.md)**
 
 ---
 

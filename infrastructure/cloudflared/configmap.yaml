@@ -31,21 +31,31 @@ data:
       - hostname: element.apollan.cc
         service: http://element-web.productivity.svc.cluster.local:80
       - hostname: auth.apollan.cc
-        service: http://pocket-id.infrastructure.svc.cluster.local:80
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
       - hostname: requests.apollan.cc
         service: http://jellyseerr.media.svc.cluster.local:5055
       - hostname: jellyseerr.apollan.cc
         service: http://jellyseerr.media.svc.cluster.local:5055
+      # Admin & Infrastructure apps routed through Authentik Embedded Proxy Outpost (SSO + MFA + 'authentik Admins' RBAC)
       - hostname: prowlarr.apollan.cc
-        service: http://prowlarr.media.svc.cluster.local:9696
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
       - hostname: radarr.apollan.cc
-        service: http://radarr.media.svc.cluster.local:7878
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
       - hostname: sonarr.apollan.cc
-        service: http://sonarr.media.svc.cluster.local:8989
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
       - hostname: torrents.apollan.cc
-        service: http://qbittorrent.media.svc.cluster.local:8080
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
       - hostname: qbittorrent.apollan.cc
-        service: http://qbittorrent.media.svc.cluster.local:8080
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
+      - hostname: comics.apollan.cc
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
+      - hostname: kapowarr.apollan.cc
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
+      - hostname: home.apollan.cc
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
+      - hostname: k8s.apollan.cc
+        service: http://authentik-server.infrastructure.svc.cluster.local:9000
+      # Native OIDC media apps (direct routing preserves Kobo Sync, OPDS, & mobile/TV clients)
       - hostname: books.apollan.cc
         service: http://kavita.media.svc.cluster.local:80
       - hostname: kavita.apollan.cc
@@ -54,8 +64,4 @@ data:
         service: http://shelfmark.media.svc.cluster.local:8084
       - hostname: shelfmark.apollan.cc
         service: http://shelfmark.media.svc.cluster.local:8084
-      - hostname: comics.apollan.cc
-        service: http://kapowarr.media.svc.cluster.local:5656
-      - hostname: kapowarr.apollan.cc
-        service: http://kapowarr.media.svc.cluster.local:5656
       - service: http_status:404

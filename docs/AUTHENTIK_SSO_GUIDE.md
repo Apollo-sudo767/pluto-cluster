@@ -43,7 +43,7 @@
 3. Assign users into the 4-tier RBAC hierarchy under **Directory ➔ Groups**:
    - **`authentik Admins`** *(Tier 0 — break-glass superuser)*: `akadmin` **only** (full Authentik superuser).
    - **`Cluster Admins`** *(Tier 1 — cluster owner)*: Apollo (`root` / `librarian`) — all apps including **Headlamp K8s (`k8s.apollan.cc`)**, without Authentik superuser.
-   - **`Co-Admins`** *(Tier 2 — server co-hosts)*: `rockslide` — Homepage + `*arr` / qBittorrent / Kapowarr + Media apps (**blocked** from Headlamp K8s & Authentik Admin).
+   - **`Co-Admins`** *(Tier 2 — server co-hosts)*: `rockslide` — Homepage, read-only Headlamp K8s (`k8s.apollan.cc`), `*arr` / qBittorrent / Kapowarr, & Media apps (**blocked** from Authentik Admin / user management).
    - **`Media Users`** *(Tier 3 — friends & family)*: Books (Kavita), Shelfmark, Jellyfin, Jellyseerr, and Matrix only.
 
 ---

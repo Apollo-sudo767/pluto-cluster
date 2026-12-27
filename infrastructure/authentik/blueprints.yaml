@@ -747,7 +747,7 @@ data:
           meta_description: "Pluto Cluster Kubernetes Dashboard"
           policy_engine_mode: any
 
-      # Headlamp K8s is strictly restricted to Tier 0 (akadmin) & Tier 1 (Cluster Admins) — Co-Admins blocked!
+      # Headlamp K8s (read-only cluster dashboard) — allowed for akadmin, Cluster Admins, and Co-Admins
       - model: authentik_policies.policybinding
         state: present
         identifiers:
@@ -764,6 +764,15 @@ data:
           group: !KeyOf group-cluster-admins
         attrs:
           order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-headlamp
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
           enabled: true
 
       # =====================================================================

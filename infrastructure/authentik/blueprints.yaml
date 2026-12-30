@@ -100,6 +100,7 @@ data:
           stage: !KeyOf stage-pluto-set-password
           order: 10
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -109,6 +110,7 @@ data:
           stage: !Find [authentik_stages_user_write.userwritestage, [name, "default-password-change-write"]]
           order: 20
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -118,6 +120,7 @@ data:
           stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
           order: 30
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_brands.brand
@@ -184,6 +187,7 @@ data:
           stage: !KeyOf stage-claim-identify
           order: 10
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -194,6 +198,7 @@ data:
           stage: !KeyOf stage-claim-deny
           order: 15
         attrs:
+          evaluate_on_plan: false
           re_evaluate_policies: true
 
       - model: authentik_policies.policybinding
@@ -213,6 +218,7 @@ data:
           stage: !KeyOf stage-pluto-set-password
           order: 20
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -222,6 +228,7 @@ data:
           stage: !Find [authentik_stages_user_write.userwritestage, [name, "default-password-change-write"]]
           order: 30
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -231,6 +238,7 @@ data:
           stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
           order: 40
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       # Show "Sign up / Claim account" link right on the main https://auth.apollan.cc login screen
@@ -989,6 +997,7 @@ data:
           stage: !KeyOf stage-ldap-identify
           order: 10
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -998,6 +1007,7 @@ data:
           stage: !Find [authentik_stages_password.passwordstage, [name, "default-authentication-password"]]
           order: 20
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_flows.flowstagebinding
@@ -1007,6 +1017,7 @@ data:
           stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
           order: 30
         attrs:
+          evaluate_on_plan: true
           re_evaluate_policies: false
 
       - model: authentik_providers_ldap.ldapprovider

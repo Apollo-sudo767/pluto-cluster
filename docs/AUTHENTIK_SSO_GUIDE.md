@@ -69,6 +69,8 @@ Every OIDC Provider's auto-generated **Client ID** and **Client Secret** is foun
    - Enable **Auto-Provision Users** ➔ **Test Connection** ➔ **Save**.
 
 ### C. Jellyfin (`https://jellyfin.apollan.cc` & `https://jellyfin2.apollan.cc`)
+
+#### Option 1 — Web OIDC (`SSO-Auth` Plugin)
 1. Go to **Dashboard ➔ Plugins ➔ Repositories** and add the official SSO-Auth repo:
    `https://raw.githubusercontent.com/9p4/jellyfin-plugin-sso/manifest-release/manifest.json`
 2. Install **SSO-Auth** from the Catalog and restart Jellyfin.
@@ -78,9 +80,50 @@ Every OIDC Provider's auto-generated **Client ID** and **Client Secret** is foun
    - **Client ID** & **Client Secret**: from Authentik `Jellyfin OIDC`
    - **Enabled**: Checked
    - **Enable Authorization**: Checked
-   - **Roles**: `Media Users`, `authentik Admins` | **Admin Roles**: `authentik Admins`
+   - **Roles**: `Media Users`, `Co-Admins`, `Cluster Admins`, `authentik Admins` | **Admin Roles**: `Cluster Admins`, `authentik Admins`
    - **Role Claim**: `groups`
 4. Add a login button under **Dashboard ➔ General ➔ Branding ➔ Login Disclaimer** pointing to `/sso/OID/start/authentik`.
+
+#### Option 2 — Native TV / Mobile Apps via Authentik LDAP Outpost (`LDAP Authentication` Plugin)
+The Blueprint (`infrastructure/authentik/blueprints.yaml`) automatically provisions `pluto-ldap-authentication-flow`, `Jellyfin LDAP` (`dc=ldap,dc=apollan,dc=cc`), `LDAP Searchers`, and `Pluto LDAP Outpost`, served internally at **`authentik-ldap.infrastructure.svc.cluster.local:389`** (`infrastructure/authentik/ldap-outpost.yaml`).
+
+1. **Create the Outpost Token Secret (one-time):**
+   - In Authentik, go to **Applications ➔ Outposts ➔ Pluto LDAP Outpost ➔ View Deployment Info** and copy the **`AUTHENTIK_TOKEN`**.
+   - Create the cluster secret (never commit tokens to Git):
+     ```bash
+     kubectl -n infrastructure create secret generic authentik-ldap-secret \
+       --from-literal=AUTHENTIK_TOKEN='PASTE_OUTPOST_TOKEN_HERE'
+     kubectl -n infrastructure rollout restart deploy/authentik-ldap-outpost
+     ```
+2. **Create the LDAP Bind Service Account (one-time):**
+   - In Authentik, go to **Directory ➔ Users ➔ Create Service Account**:
+     - **Username**: `ldap-service`
+     - **Create group**: Unchecked → add `ldap-service` to the **`LDAP Searchers`** group.
+     - Copy the generated **App Password** (keep `Expiring` unchecked so Jellyfin never loses LDAP search access).
+   - Grant directory search permission:
+     - Go to **Applications ➔ Providers ➔ Jellyfin LDAP ➔ Permissions ➔ User Object Permissions ➔ Assign to users** → select `ldap-service` → check **`Search full LDAP directory`**.
+3. **Configure Jellyfin's `LDAP Authentication` Plugin:**
+   - Install **LDAP Authentication** from **Dashboard ➔ Plugins ➔ Catalog** (official Jellyfin repo) and restart Jellyfin.
+   - Under **Dashboard ➔ Plugins ➔ LDAP Authentication**:
+
+   | Field | Value |
+   | :--- | :--- |
+   | **LDAP Server** | `authentik-ldap.infrastructure.svc.cluster.local` |
+   | **LDAP Port** | `389` |
+   | **Secure LDAP / StartTLS** | Unchecked (internal ClusterIP traffic only) |
+   | **LDAP Bind User** | `cn=ldap-service,ou=users,dc=ldap,dc=apollan,dc=cc` |
+   | **LDAP Bind User Password** | *(generated `ldap-service` password from step 2)* |
+   | **LDAP Base DN for searches** | `dc=ldap,dc=apollan,dc=cc` |
+   | **LDAP Search Filter** | `(\|(memberOf=cn=Media Users,ou=groups,dc=ldap,dc=apollan,dc=cc)(memberOf=cn=Co-Admins,ou=groups,dc=ldap,dc=apollan,dc=cc)(memberOf=cn=Cluster Admins,ou=groups,dc=ldap,dc=apollan,dc=cc)(memberOf=cn=authentik Admins,ou=groups,dc=ldap,dc=apollan,dc=cc))` |
+   | **LDAP Admin Base DN** | `dc=ldap,dc=apollan,dc=cc` |
+   | **LDAP Admin Filter** | `(\|(memberOf=cn=Cluster Admins,ou=groups,dc=ldap,dc=apollan,dc=cc)(memberOf=cn=authentik Admins,ou=groups,dc=ldap,dc=apollan,dc=cc))` |
+   | **LDAP Search Attributes** | `cn, mail` |
+   | **LDAP Uid Attribute** | `cn` |
+   | **LDAP Username Attribute** | `cn` |
+   | **Allow Password Change** | Unchecked (users change passwords in Authentik) |
+   | **Enable User Creation** | Checked |
+
+   - Click **Save & Test LDAP Server Settings** — every Apple TV, Roku, Android TV, Swiftfin, and mobile client can now log in directly with Authentik credentials, and **Seerr** (`requests.apollan.cc`) automatically accepts those exact accounts via Jellyfin sign-in or native OIDC.
 
 ### D. Jellyseerr / Seerr (`https://requests.apollan.cc`)
 - Users signing into Jellyfin via Authentik can already sign into Jellyseerr seamlessly via Jellyfin auth, **or** enable Seerr's native OIDC in `/app/config/settings.json` with issuer `https://auth.apollan.cc/application/o/jellyseerr/`.

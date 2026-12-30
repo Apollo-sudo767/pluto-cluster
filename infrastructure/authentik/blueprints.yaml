@@ -945,3 +945,155 @@ data:
             - !KeyOf kapowarr-alias-proxy
             - !KeyOf homepage-proxy
             - !KeyOf headlamp-proxy
+
+      # =====================================================================
+      # 5. LDAP OUTPOST & PROVIDER (JELLYFIN NATIVE TV/MOBILE APP AUTH)
+      #    Dedicated password-only bind flow so native TV/mobile Jellyfin
+      #    clients work even when users enroll passkeys/TOTP on web login.
+      #    Served internally at authentik-ldap.infrastructure.svc.cluster.local:389
+      # =====================================================================
+      - model: authentik_core.group
+        id: group-ldap-searchers
+        state: present
+        identifiers:
+          name: "LDAP Searchers"
+        attrs:
+          is_superuser: false
+
+      - model: authentik_stages_identification.identificationstage
+        id: stage-ldap-identify
+        state: present
+        identifiers:
+          name: "pluto-ldap-identify"
+        attrs:
+          user_fields:
+            - username
+            - email
+          case_insensitive_matching: true
+
+      - model: authentik_flows.flow
+        id: flow-ldap-auth
+        state: present
+        identifiers:
+          slug: "pluto-ldap-authentication-flow"
+        attrs:
+          name: "Pluto LDAP Authentication"
+          title: "Pluto LDAP Bind"
+          designation: authentication
+          authentication: none
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-ldap-auth
+          stage: !KeyOf stage-ldap-identify
+          order: 10
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-ldap-auth
+          stage: !Find [authentik_stages_password.passwordstage, [name, "default-authentication-password"]]
+          order: 20
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          target: !KeyOf flow-ldap-auth
+          stage: !Find [authentik_stages_user_login.userloginstage, [name, "default-authentication-login"]]
+          order: 30
+        attrs:
+          re_evaluate_policies: false
+
+      - model: authentik_providers_ldap.ldapprovider
+        id: jellyfin-ldap
+        state: present
+        identifiers:
+          name: "Jellyfin LDAP"
+        attrs:
+          base_dn: "dc=ldap,dc=apollan,dc=cc"
+          bind_flow: !KeyOf flow-ldap-auth
+          unbind_flow: !Find [authentik_flows.flow, [slug, "default-invalidation-flow"]]
+          bind_mode: cached
+          search_mode: cached
+          mfa_support: false
+          uid_start_number: 2000
+          gid_start_number: 4000
+
+      - model: authentik_core.application
+        id: app-jellyfin-ldap
+        state: present
+        identifiers:
+          slug: "jellyfin-ldap"
+        attrs:
+          name: "Jellyfin LDAP Directory"
+          group: "Infrastructure"
+          provider: !KeyOf jellyfin-ldap
+          meta_launch_url: "blank://blank"
+          meta_description: "Internal LDAP Directory for Jellyfin TV & Mobile Clients"
+          policy_engine_mode: any
+
+      # Allow all 4 user tiers + the dedicated LDAP Searchers service account group
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-jellyfin-ldap
+          group: !Find [authentik_core.group, [name, "authentik Admins"]]
+        attrs:
+          order: 0
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-jellyfin-ldap
+          group: !KeyOf group-cluster-admins
+        attrs:
+          order: 1
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-jellyfin-ldap
+          group: !KeyOf group-co-admins
+        attrs:
+          order: 2
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-jellyfin-ldap
+          group: !KeyOf group-media-users
+        attrs:
+          order: 3
+          enabled: true
+
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-jellyfin-ldap
+          group: !KeyOf group-ldap-searchers
+        attrs:
+          order: 4
+          enabled: true
+
+      - model: authentik_outposts.outpost
+        id: outpost-ldap
+        state: present
+        identifiers:
+          name: "Pluto LDAP Outpost"
+        attrs:
+          type: ldap
+          config:
+            authentik_host: "http://authentik-server.infrastructure.svc.cluster.local:9000"
+            authentik_host_insecure: false
+            log_level: info
+            object_naming_template: "ak-outpost-%(name)s"
+          providers:
+            - !KeyOf jellyfin-ldap

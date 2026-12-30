@@ -6,3 +6,4 @@ resources:
   - blueprints.yaml
   - deployment.yaml
   - service.yaml
+  - ldap-outpost.yaml

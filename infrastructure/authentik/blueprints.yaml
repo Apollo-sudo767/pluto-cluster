@@ -247,6 +247,9 @@ data:
         identifiers:
           name: "default-authentication-identification"
         attrs:
+          user_fields:
+            - username
+            - email
           enrollment_flow: !KeyOf flow-claim-account
 
       # =====================================================================

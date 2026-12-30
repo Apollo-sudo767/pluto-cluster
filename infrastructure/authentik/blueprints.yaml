@@ -1016,8 +1016,8 @@ data:
           name: "Jellyfin LDAP"
         attrs:
           base_dn: "dc=ldap,dc=apollan,dc=cc"
-          bind_flow: !KeyOf flow-ldap-auth
-          unbind_flow: !Find [authentik_flows.flow, [slug, "default-invalidation-flow"]]
+          authorization_flow: !KeyOf flow-ldap-auth
+          invalidation_flow: !Find [authentik_flows.flow, [slug, "default-invalidation-flow"]]
           bind_mode: cached
           search_mode: cached
           mfa_support: false
